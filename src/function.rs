@@ -6,12 +6,15 @@
 //! an exported wasm function.
 //! get one via `Function::find_export_func()`
 
-use std::{ffi::CString, marker::PhantomData};
+use alloc::vec;
+use alloc::{ffi::CString, string::ToString, vec::Vec};
+use core::{cmp, marker::PhantomData};
+#[cfg(feature = "wasi")]
+use wamr_sys::wasm_runtime_get_wasi_exit_code;
 use wamr_sys::{
     wasm_exec_env_t, wasm_func_get_param_count, wasm_func_get_result_count,
     wasm_func_get_result_types, wasm_function_inst_t, wasm_runtime_call_wasm,
-    wasm_runtime_get_exception, wasm_runtime_get_exec_env_singleton,
-    wasm_runtime_get_wasi_exit_code, wasm_runtime_lookup_function,
+    wasm_runtime_get_exception, wasm_runtime_get_exec_env_singleton, wasm_runtime_lookup_function,
     wasm_valkind_enum_WASM_EXTERNREF, wasm_valkind_enum_WASM_F32, wasm_valkind_enum_WASM_F64,
     wasm_valkind_enum_WASM_FUNCREF, wasm_valkind_enum_WASM_I32, wasm_valkind_enum_WASM_I64,
     wasm_valkind_enum_WASM_V128,
@@ -121,6 +124,7 @@ impl<'instance> Function<'instance> {
         if param_count > params.len() as u32 {
             return Err(RuntimeError::ExecutionError(ExecError {
                 message: "invalid parameters".to_string(),
+                #[cfg(feature = "wasi")]
                 exit_code: 0xff,
             }));
         }
@@ -128,7 +132,7 @@ impl<'instance> Function<'instance> {
         // Maintain sufficient allocated space in the vector rather than just declaring its capacity.
         let result_count =
             unsafe { wasm_func_get_result_count(self.function, instance.get_inner_instance()) };
-        let capacity = std::cmp::max(param_count, result_count) as usize * 4;
+        let capacity = cmp::max(param_count, result_count) as usize * 4;
 
         // Populate the parameters in the sufficiently allocated argv vector
         let mut argv = Vec::with_capacity(capacity);
@@ -150,6 +154,7 @@ impl<'instance> Function<'instance> {
                 let exception_c = wasm_runtime_get_exception(instance.get_inner_instance());
                 let error_info = ExecError {
                     message: exception_to_string(exception_c),
+                    #[cfg(feature = "wasi")]
                     exit_code: wasm_runtime_get_wasi_exit_code(instance.get_inner_instance()),
                 };
                 return Err(RuntimeError::ExecutionError(error_info));
@@ -164,10 +169,10 @@ impl<'instance> Function<'instance> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{module::Module, runtime::Runtime, wasi_context::WasiCtxBuilder};
-    use std::{
-        process::{Command, Stdio}, path::Path, path::PathBuf, env, fs,
-    };
+    #[cfg(feature = "wasi")]
+    use crate::wasi_context::WasiCtxBuilder;
+    use crate::{module::Module, runtime::Runtime};
+    use alloc::{vec, vec::Vec};
 
     #[test]
     fn test_func_in_wasm32_unknown() {
@@ -240,14 +245,16 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "wasi")]
     #[test]
     fn test_func_in_wasm32_wasi() {
         let runtime = Runtime::new().unwrap();
 
-        let mut d = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        d.push("resources/test");
-        d.push("gcd_wasm32_wasi.wasm");
-        let module = Module::from_file(&runtime, d.as_path());
+        let binary = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/resources/test/gcd_wasm32_wasi.wasm"
+        ));
+        let module = Module::from_vec(&runtime, binary.to_vec(), "gcd_wasm32_wasi.wasm");
         assert!(module.is_ok());
         let mut module = module.unwrap();
 
@@ -273,14 +280,16 @@ mod tests {
         assert_eq!(result.unwrap(), vec![WasmValue::I32(27)]);
     }
 
+    #[cfg(feature = "wasi")]
     #[test]
     fn test_func_in_wasm32_wasi_w_args() {
         let runtime = Runtime::new().unwrap();
 
-        let mut d = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        d.push("resources/test");
-        d.push("wasi-demo-app.wasm");
-        let module = Module::from_file(&runtime, d.as_path());
+        let binary = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/resources/test/wasi-demo-app.wasm"
+        ));
+        let module = Module::from_vec(&runtime, binary.to_vec(), "wasi-demo-app.wasm");
         assert!(module.is_ok());
         let mut module = module.unwrap();
 
@@ -300,11 +309,18 @@ mod tests {
 
         let result = function.call(instance, &vec![]);
         assert!(result.is_ok());
-        println!("{:?}", result.unwrap());
     }
 
+    #[cfg(feature = "std")]
     #[test]
     fn test_func_in_multi_v128_return() {
+        use alloc::string::String;
+        use std::{
+            fs,
+            path::{Path, PathBuf},
+            process::{Command, Stdio},
+        };
+
         let runtime = Runtime::new().unwrap();
 
         // (module
@@ -338,7 +354,8 @@ mod tests {
         };
         let base_entries = fs::read_dir(base);
         assert!(base_entries.is_ok());
-        let found = base_entries.unwrap()
+        let found = base_entries
+            .unwrap()
             .filter_map(|entry| entry.ok())
             .map(|entry| {
                 let path = entry.path();
@@ -350,8 +367,20 @@ mod tests {
                 (path, name)
             })
             .filter_map(|(path, name)| {
-                if name.starts_with("wamr-sys") && path.join("out").join("wamrcbuild").join("bin").join("wamrc").exists() {
-                    Some(path.join("out").join("wamrcbuild").join("bin").join("wamrc"))
+                if name.starts_with("wamr-sys")
+                    && path
+                        .join("out")
+                        .join("wamrcbuild")
+                        .join("bin")
+                        .join("wamrc")
+                        .exists()
+                {
+                    Some(
+                        path.join("out")
+                            .join("wamrcbuild")
+                            .join("bin")
+                            .join("wamrc"),
+                    )
                 } else {
                     None
                 }
@@ -365,7 +394,7 @@ mod tests {
             .arg("-o")
             .arg(aot_dest.clone())
             .arg(wasm_src.clone())
-            .stderr(Stdio::piped())  
+            .stderr(Stdio::piped())
             .stdout(Stdio::piped())
             .output()
             .unwrap();
@@ -385,7 +414,7 @@ mod tests {
 
         let wrapped_result = function.call(instance, &vec![]);
         let unwrapped_result = wrapped_result.unwrap();
-        
+
         assert_eq!(unwrapped_result.len(), 12);
         assert_eq!(
             unwrapped_result,

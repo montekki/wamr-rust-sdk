@@ -1,3 +1,4 @@
+#![no_std]
 /*
  * Copyright (C) 2019 Intel Corporation. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -63,7 +64,7 @@
 //!
 //! The rust code to call the function would be:
 //!
-//! ```
+//! ```ignore
 //! use wamr_rust_sdk::{
 //!     runtime::Runtime, module::Module, instance::Instance, function::Function,
 //!     value::WasmValue, RuntimeError
@@ -105,7 +106,7 @@
 //!
 //! The rust code to call the *add* function is like this:
 //!
-//! ```
+//! ```ignore
 //! use wamr_rust_sdk::{
 //!     runtime::Runtime, module::Module, instance::Instance, function::Function,
 //!     value::WasmValue, RuntimeError
@@ -141,10 +142,19 @@
 //! ```
 //!
 
-use std::error;
-use std::fmt;
+#[cfg(feature = "std")]
+extern crate std;
+
+extern crate alloc;
+
+use core::error;
+#[cfg(feature = "std")]
 use std::io;
+
 pub use wamr_sys as sys;
+
+use alloc::string::String;
+use core::fmt;
 
 pub mod function;
 mod helper;
@@ -153,11 +163,13 @@ pub mod instance;
 pub mod module;
 pub mod runtime;
 pub mod value;
+#[cfg(feature = "wasi")]
 pub mod wasi_context;
 
 #[derive(Debug)]
 pub struct ExecError {
     pub message: String,
+    #[cfg(feature = "wasi")]
     pub exit_code: u32,
 }
 
@@ -168,6 +180,7 @@ pub enum RuntimeError {
     /// Runtime initialization error.
     InitializationFailure,
     /// file operation error. usually while loading(compilation) a .wasm
+    #[cfg(feature = "std")]
     WasmFileFSError(std::io::Error),
     /// A compilation error. usually means that the .wasm file is invalid
     CompilationError(String),
@@ -179,19 +192,26 @@ pub enum RuntimeError {
     FunctionNotFound,
 }
 
-impl fmt::Display for RuntimeError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+impl core::fmt::Display for RuntimeError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> core::fmt::Result {
         match self {
             RuntimeError::NotImplemented => write!(f, "Not implemented"),
             RuntimeError::InitializationFailure => write!(f, "Runtime initialization failure"),
+            #[cfg(feature = "std")]
             RuntimeError::WasmFileFSError(e) => write!(f, "Wasm file operation error: {}", e),
             RuntimeError::CompilationError(e) => write!(f, "Wasm compilation error: {}", e),
             RuntimeError::InstantiationFailure(e) => write!(f, "Wasm instantiation failure: {}", e),
-            RuntimeError::ExecutionError(info) => write!(
-                f,
-                "Wasm execution error: {} and {}",
-                info.message, info.exit_code
-            ),
+            RuntimeError::ExecutionError(info) => {
+                #[cfg(feature = "wasi")]
+                write!(
+                    f,
+                    "Wasm execution error: {} (exit code: {})",
+                    info.message, info.exit_code
+                )?;
+                #[cfg(not(feature = "wasi"))]
+                write!(f, "Wasm execution error: {}", info.message)?;
+                Ok(())
+            }
             RuntimeError::FunctionNotFound => write!(f, "Function not found"),
         }
     }
@@ -200,12 +220,14 @@ impl fmt::Display for RuntimeError {
 impl error::Error for RuntimeError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
+            #[cfg(feature = "std")]
             RuntimeError::WasmFileFSError(e) => Some(e),
             _ => None,
         }
     }
 }
 
+#[cfg(feature = "std")]
 impl From<io::Error> for RuntimeError {
     fn from(e: io::Error) -> Self {
         RuntimeError::WasmFileFSError(e)

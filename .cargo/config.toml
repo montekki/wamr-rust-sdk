@@ -25,3 +25,18 @@
 
 # change it to your own LLVM lib path
 LLVM_LIB_CFG_PATH = "/usr/lib/llvm-18/cmake/"
+
+WAMR_ESP_TARGET = "riscv32imac-unknown-none-elf"
+"CC_riscv32imac-unknown-none-elf"    = "clang"
+"CFLAGS_riscv32imac-unknown-none-elf" = "--target=riscv32-unknown-none-elf -march=rv32imac -ffreestanding -nostdinc -isystem /usr/lib/clang/18/include"
+ESP_LOG = "info"
+
+[alias]
+build-esp32c6       = "build --release -p wamr-esp32c6       --target riscv32imac-unknown-none-elf"
+build-esp32c6-interp = "build --release -p wamr-esp32c6-interp --target riscv32imac-unknown-none-elf"
+run-esp32c6         = "run   --release -p wamr-esp32c6       --target riscv32imac-unknown-none-elf"
+run-esp32c6-interp  = "run   --release -p wamr-esp32c6-interp --target riscv32imac-unknown-none-elf"
+
+[target.'cfg(target_arch = "riscv32")']
+runner    = "espflash flash --monitor --port /dev/ttyACM0"
+rustflags = ["-C", "force-frame-pointers"]

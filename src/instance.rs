@@ -8,6 +8,7 @@
 
 #![allow(unused_variables)]
 
+use alloc::string::String;
 use core::{ffi::c_char, marker::PhantomData};
 
 use wamr_sys::{
@@ -110,6 +111,7 @@ impl Drop for Instance<'_> {
 mod tests {
     use super::*;
     use crate::runtime::Runtime;
+    use alloc::{vec, vec::Vec};
     use wamr_sys::{
         wasm_runtime_get_running_mode, RunningMode_Mode_Interp, RunningMode_Mode_LLVM_JIT,
     };

@@ -4,8 +4,8 @@
  */
 
 /// This is a wrapper of a host defined(Rust) function.
-use std::ffi::{c_void, CString};
-use std::ptr;
+use alloc::{ffi::CString, vec::Vec};
+use core::{ffi::c_void, ptr};
 
 use wamr_sys::NativeSymbol;
 
@@ -68,8 +68,7 @@ mod tests {
     use crate::{
         function::Function, instance::Instance, module::Module, runtime::Runtime, value::WasmValue,
     };
-    use std::env;
-    use std::path::PathBuf;
+    use alloc::{vec, vec::Vec};
 
     extern "C" fn extra() -> i32 {
         100
@@ -84,10 +83,11 @@ mod tests {
             .build()
             .unwrap();
 
-        let mut d = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        d.push("resources/test");
-        d.push("add_extra_wasm32_wasi.wasm");
-        let module = Module::from_file(&runtime, d.as_path());
+        let binary = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/resources/test/add_extra_wasm32_wasi.wasm"
+        ));
+        let module = Module::from_vec(&runtime, binary.to_vec(), "add_extra_wasm32_wasi.wasm");
         assert!(module.is_ok());
         let module = module.unwrap();
 

@@ -1,0 +1,21 @@
+[package]
+edition      = "2024"
+name         = "wamr-esp32c6"
+rust-version = "1.88"
+version      = "0.1.0"
+
+[[bin]]
+name = "wamr-esp32c6"
+path = "./src/bin/main.rs"
+
+[dependencies]
+esp-alloc = { git = "https://github.com/esp-rs/esp-hal.git", rev = "e27a8d262359a094af9449b1bbae3d8278c16d5b" }
+esp-bootloader-esp-idf = { git = "https://github.com/esp-rs/esp-hal.git", rev = "e27a8d262359a094af9449b1bbae3d8278c16d5b", features = ["esp32c6"] }
+esp-hal = { git = "https://github.com/esp-rs/esp-hal.git", rev = "e27a8d262359a094af9449b1bbae3d8278c16d5b", features = ["esp32c6", "log-04"] }
+esp-println = { git = "https://github.com/esp-rs/esp-hal.git", rev = "e27a8d262359a094af9449b1bbae3d8278c16d5b", default-features = false, features = ["default", "log-04", "esp32c6"] }
+
+critical-section = "1.2.0"
+wamr-rust-sdk    = { path = "../..", default-features = false, features = ["esp-hal", "aot", "xip", "esp-hal-printf"] }
+tinyrlibc        = { version =  "0.5.1", default-features = false }
+libm             = { version = "0.2", default-features = false }
+log = "0.4.29"

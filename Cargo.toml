@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 [workspace]
-members = ["crates/wamr-sys"]
+members = ["crates/wamr-sys", "examples/wamr-esp32c6", "examples/wamr-esp32c6-interp"]
+default-members = ["."]
 exclude = [
     "examples/wasi-hello",
     "resources/test/gcd",
@@ -32,17 +33,37 @@ keywords = ["api-bindings", "wasm", "webassembly"]
 wamr-sys = { path = "crates/wamr-sys", version = "1.0.0" }
 
 [target.'cfg( target_os = "espidf" )'.dependencies]
-esp-idf-sys = { version = "0.36", optional = true }
+esp-idf-sys = { version = "0.37", optional = true }
 
 [[package.metadata.esp-idf-sys.extra_components]]
 bindings_header = "./crates/wamr-sys/wasm-micro-runtime/core/iwasm/include/wasm_export.h"
 component_dirs = ["./crates/wamr-sys/wasm-micro-runtime/build-scripts/esp-idf"]
 
+[profile.dev]
+opt-level = "s"
+
+[profile.release]
+codegen-units    = 1
+debug            = 2
+debug-assertions = false
+incremental      = false
+lto              = "fat"
+opt-level        = "s"
+overflow-checks  = false
+
 [features]
+default = ["std", "wasi"]
+std = []
+wasi = []
+aot = ["wamr-sys/aot"]
 custom-section = ["wamr-sys/custom-section"]
 dump-call-stack = ["wamr-sys/dump-call-stack"]
 esp-idf = ["esp-idf-sys", "wamr-sys/esp-idf"]
+esp-hal = ["wamr-sys/esp-hal"]
+esp-hal-printf = ["wamr-sys/esp-hal-printf"]
 hw-bound-check = ["wamr-sys/hw-bound-check"]
+interp = ["wamr-sys/interp"]
 llvmjit = ["wamr-sys/llvmjit"]
 multi-module = ["wamr-sys/multi-module"]
 name-section = ["wamr-sys/name-section"]
+xip = ["wamr-sys/xip"]
